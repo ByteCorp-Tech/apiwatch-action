@@ -1,0 +1,132 @@
+name: apiwatch
+description: >-
+  Audit a repository against the current API surface of the third-party vendors it
+  calls, and open a pull request when a vendor's surface moves.
+
+# This is the whole public surface of apiwatch: a manifest and one verification
+# script. The analyser itself is fetched at runtime as a signed artifact.
+#
+# That split is deliberate in both directions. The analyser stays closed because
+# there is no reason to hand a competitor the per-vendor work. The verifier stays
+# open because it decides whether to execute our code inside a runner that has your
+# source checked out, and you are entitled to read exactly what makes that decision.
+#
+# Nothing here sees your source. The script fetches, verifies and executes; the
+# analysis happens in your runner and its results never leave it.
+
+inputs:
+  registry:
+    description: Registry base URL, e.g. https://apiwatch.example.com/v1
+    required: true
+  registry-token:
+    description: Bearer token for the registry.
+    required: true
+  registry-key:
+    description: >-
+      The publisher's Ed25519 public key. Required. Without it there is no way to
+      distinguish our artifact from anyone else's, so the action refuses to run
+      rather than executing unverified code.
+    required: true
+  version:
+    description: >-
+      Pin a release, e.g. "1.0.1". Leave empty to take whatever the registry offers.
+      Pinning is what turns a replayed old artifact into a refusal rather than a
+      silent downgrade.
+    required: false
+    default: ''
+  command:
+    description: '"audit" (read-only, default) or "watch" (refresh snapshots)'
+    required: false
+    default: audit
+  path:
+    description: Repo root to analyse.
+    required: false
+    default: '.'
+  offline:
+    description: audit only. Use committed snapshots; no registry or vendor calls.
+    required: false
+    default: 'false'
+  fail-on-findings:
+    description: >-
+      audit only. "true" fails the job when call sites are affected. Start false: a
+      first rollout should report, not block.
+    required: false
+    default: 'false'
+  vendors:
+    description: watch only. Comma-separated subset; default is this repo's vendors.
+    required: false
+    default: ''
+
+outputs:
+  findings:
+    description: audit only. Number of findings.
+    value: ${{ steps.run.outputs.findings }}
+  changed:
+    description: watch only. Snapshot keys whose surface moved.
+    value: ${{ steps.run.outputs.changed }}
+
+runs:
+  using: composite
+  steps:
+    # 3.12+: the manifest parser uses stdlib tomllib.
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+
+    # The verifier needs cryptography before it can check anything. The analyser's
+    # own optional dependencies are installed here too: each degrades visibly when
+    # absent, so a missing one narrows coverage in a way the report states rather
+    # than hiding it.
+    - name: Install dependencies
+      shell: bash
+      run: |
+        python -m pip install --quiet --disable-pip-version-check \
+          'cryptography>=42,<47' 'PyYAML>=6.0,<7' \
+          'tree-sitter>=0.25,<0.27' 'tree-sitter-typescript>=0.23,<0.24'
+
+    - name: Fetch, verify and run apiwatch
+      id: run
+      shell: bash
+      env:
+        APIWATCH_REGISTRY: ${{ inputs.registry }}
+        APIWATCH_REGISTRY_TOKEN: ${{ inputs.registry-token }}
+        APIWATCH_REGISTRY_KEY: ${{ inputs.registry-key }}
+        APIWATCH_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        stamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        verify="${{ github.action_path }}/verify_and_run.py"
+
+        if [ "${{ inputs.command }}" = "watch" ]; then
+          args=(watch "${{ inputs.path }}" --at "$stamp" --json /tmp/apiwatch-watch.json
+                --registry "${{ inputs.registry }}"
+                --registry-token "${{ inputs.registry-token }}"
+                --registry-key "${{ inputs.registry-key }}")
+          [ -n "${{ inputs.vendors }}" ] && args+=(--vendors "${{ inputs.vendors }}")
+          # exit 3 means a vendor could not be acquired. That must not read as "no
+          # changes" - fail loudly so an adapter rotting is visible.
+          python "$verify" "${args[@]}" || rc=$?
+          changed="$(python -c 'import json;print(",".join(json.load(open("/tmp/apiwatch-watch.json"))["changed"]))')"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          exit "${rc:-0}"
+        fi
+
+        args=(audit "${{ inputs.path }}" --repo "${{ github.repository }}" --at "$stamp"
+              --annotate --summary "$GITHUB_STEP_SUMMARY" --json /tmp/apiwatch-audit.json
+              --registry "${{ inputs.registry }}"
+              --registry-token "${{ inputs.registry-token }}"
+              --registry-key "${{ inputs.registry-key }}")
+        [ "${{ inputs.offline }}" = "true" ] && args+=(--offline)
+        [ "${{ inputs.fail-on-findings }}" = "true" ] && args+=(--fail-on-findings)
+        python "$verify" "${args[@]}" || rc=$?
+        findings="$(python -c 'import json;print(len(json.load(open("/tmp/apiwatch-audit.json"))["findings"]))')"
+        echo "findings=$findings" >> "$GITHUB_OUTPUT"
+        exit "${rc:-0}"
+
+    - name: Upload result
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: apiwatch-${{ inputs.command }}
+        path: /tmp/apiwatch-*.json
+        if-no-files-found: ignore
