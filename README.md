@@ -7,6 +7,8 @@ change. There is no commit, no CI trigger and no signal: the code keeps compilin
 keeps passing tests, right up until it runs against the vendor. This action
 manufactures the missing signal.
 
+Add one file, `.github/workflows/apiwatch.yml`:
+
 ```yaml
 name: apiwatch
 on:
@@ -19,19 +21,38 @@ on:
 jobs:
   audit:
     if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ByteCorp-Tech/apiwatch-action@v1
-        with:
-          registry: ${{ secrets.APIWATCH_REGISTRY }}
-          registry-token: ${{ secrets.APIWATCH_REGISTRY_TOKEN }}
-          registry-key: ${{ secrets.APIWATCH_REGISTRY_KEY }}
+    uses: ByteCorp-Tech/apiwatch-action/.github/workflows/audit.yml@v1
+    secrets: inherit
+
+  watch:
+    if: github.event_name == 'schedule'
+    uses: ByteCorp-Tech/apiwatch-action/.github/workflows/watch.yml@v1
+    secrets: inherit
+```
+
+Three repository secrets: `APIWATCH_REGISTRY`, `APIWATCH_REGISTRY_TOKEN`,
+`APIWATCH_REGISTRY_KEY`. Nothing to install.
+
+`audit` reports on every pull request. `watch` runs nightly, and when a vendor's
+surface moves it opens a pull request carrying that change into your own history - so
+the audit runs on it and annotates the lines it affects. That manufactured commit is
+the whole idea: without it a vendor change produces no trigger at all.
+
+Prefer to drive the action directly, for example inside an existing job:
+
+```yaml
+- uses: actions/checkout@v4
+- uses: ByteCorp-Tech/apiwatch-action@v1
+  with:
+    registry: ${{ secrets.APIWATCH_REGISTRY }}
+    registry-token: ${{ secrets.APIWATCH_REGISTRY_TOKEN }}
+    registry-key: ${{ secrets.APIWATCH_REGISTRY_KEY }}
 ```
 
 ## What this repository contains
 
-Two files: this action's manifest, and `verify_and_run.py`. That is the whole thing.
+This action's manifest, `verify_and_run.py`, and two reusable workflows. That is the
+whole thing.
 
 The analyser is not here. It is fetched at run time as a signed artifact, and it is
 not open source.

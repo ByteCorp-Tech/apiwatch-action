@@ -1,0 +1,89 @@
+# Reusable watch workflow: refresh the committed vendor surfaces and open a pull
+# request when one moved.
+#
+# This is the point of the whole design. A vendor breaking change leaves your
+# repository byte-for-byte identical - no commit, no CI trigger, no signal. Committing
+# the vendor's surface and opening a pull request when it changes manufactures exactly
+# that missing commit, and your audit job then runs on the pull request and annotates
+# the affected lines.
+#
+# The caller owns the schedule, because a cron in a reusable workflow only fires for
+# the repository that defines it:
+#
+#   on:
+#     schedule:
+#       - cron: '20 7 * * *'
+#   jobs:
+#     apiwatch-watch:
+#       if: github.event_name == 'schedule'
+#       uses: ByteCorp-Tech/apiwatch-action/.github/workflows/watch.yml@v1
+#       secrets: inherit
+name: apiwatch watch
+
+on:
+  workflow_call:
+    inputs:
+      path:
+        type: string
+        required: false
+        default: '.'
+      version:
+        type: string
+        required: false
+        default: ''
+      vendors:
+        description: Comma-separated subset. Default is this repository's own vendors.
+        type: string
+        required: false
+        default: ''
+    secrets:
+      APIWATCH_REGISTRY:
+        required: true
+      APIWATCH_REGISTRY_TOKEN:
+        required: true
+      APIWATCH_REGISTRY_KEY:
+        required: true
+
+# Needed to commit the refreshed surface and open the pull request. The audit
+# workflow deliberately has neither.
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: watch
+        uses: ByteCorp-Tech/apiwatch-action@v1
+        with:
+          command: watch
+          path: ${{ inputs.path || '.' }}
+          version: ${{ inputs.version || '' }}
+          vendors: ${{ inputs.vendors || '' }}
+          registry: ${{ secrets.APIWATCH_REGISTRY }}
+          registry-token: ${{ secrets.APIWATCH_REGISTRY_TOKEN }}
+          registry-key: ${{ secrets.APIWATCH_REGISTRY_KEY }}
+
+      - name: Open a pull request for the moved surfaces
+        if: steps.watch.outputs.changed != ''
+        uses: peter-evans/create-pull-request@v6
+        with:
+          branch: apiwatch/vendor-surface-update
+          # One rolling branch: successive vendor changes amend the same pull request
+          # rather than opening a queue of them.
+          title: 'apiwatch: vendor surface changed (${{ steps.watch.outputs.changed }})'
+          commit-message: 'apiwatch: refresh vendor surface snapshots'
+          add-paths: .apiwatch/surfaces
+          delete-branch: true
+          body: |
+            The API surface of **${{ steps.watch.outputs.changed }}** changed.
+
+            The diff below is the vendor's change, made reviewable in your own
+            history. The audit job on this pull request annotates any of your call
+            sites that are affected; if it reports nothing, the change does not touch
+            code you have.
+
+            Merging accepts the new surface as your baseline.

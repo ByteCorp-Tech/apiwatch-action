@@ -1,0 +1,63 @@
+# Reusable audit workflow. Lives here rather than in the analyser's own repository so
+# that it is public, and therefore usable from any organisation - GitHub does not
+# share a private repository's workflows or actions outside the org that owns them.
+#
+# A consumer opts in with three lines:
+#
+#   jobs:
+#     apiwatch:
+#       uses: ByteCorp-Tech/apiwatch-action/.github/workflows/audit.yml@v1
+#       secrets: inherit
+#
+# Read-only: this requests no write permissions, and the analyser does not modify the
+# checkout.
+name: apiwatch audit
+
+on:
+  workflow_call:
+    inputs:
+      path:
+        type: string
+        required: false
+        default: '.'
+      version:
+        description: Pin an analyser release. Empty takes whatever the registry offers.
+        type: string
+        required: false
+        default: ''
+      offline:
+        type: boolean
+        required: false
+        default: false
+      fail-on-findings:
+        type: boolean
+        required: false
+        default: false
+    secrets:
+      APIWATCH_REGISTRY:
+        required: true
+      APIWATCH_REGISTRY_TOKEN:
+        required: true
+      APIWATCH_REGISTRY_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Pinned to this workflow's own ref. A consumer who pins the workflow at @v1
+      # must get the v1 action, or the pin protects nothing.
+      - uses: ByteCorp-Tech/apiwatch-action@v1
+        with:
+          command: audit
+          path: ${{ inputs.path || '.' }}
+          version: ${{ inputs.version || '' }}
+          offline: ${{ inputs.offline || false }}
+          fail-on-findings: ${{ inputs.fail-on-findings || false }}
+          registry: ${{ secrets.APIWATCH_REGISTRY }}
+          registry-token: ${{ secrets.APIWATCH_REGISTRY_TOKEN }}
+          registry-key: ${{ secrets.APIWATCH_REGISTRY_KEY }}
