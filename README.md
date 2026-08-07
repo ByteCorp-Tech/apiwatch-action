@@ -22,7 +22,11 @@ jobs:
   audit:
     if: github.event_name != 'schedule'
     uses: ByteCorp-Tech/apiwatch-action/.github/workflows/audit.yml@v1
-    secrets: inherit
+    with:
+      registry: https://apiwatch.example.com
+      verify_key: <the publisher's Ed25519 public key>
+    secrets:
+      token: ${{ secrets.APIWATCH_TOKEN }}
 
   watch:
     if: github.event_name == 'schedule'
@@ -30,8 +34,16 @@ jobs:
     secrets: inherit
 ```
 
-Three repository secrets: `APIWATCH_REGISTRY`, `APIWATCH_REGISTRY_TOKEN`,
-`APIWATCH_REGISTRY_KEY`. Nothing to install.
+One repository secret, `APIWATCH_TOKEN`. Nothing to install.
+
+The registry URL and the verify key are not secrets - a URL and a public key - and
+they are inputs so that changing either shows up in a diff rather than silently in
+repository settings.
+
+The older shape still works: three repository secrets (`APIWATCH_REGISTRY`,
+`APIWATCH_REGISTRY_TOKEN`, `APIWATCH_REGISTRY_KEY`), `secrets: inherit`, and no
+`with:` block. `audit` takes the input where you give one and the secret otherwise.
+`watch` is unchanged and still takes the three secrets.
 
 `audit` reports on every pull request. `watch` runs nightly, and when a vendor's
 surface moves it opens a pull request carrying that change into your own history - so
