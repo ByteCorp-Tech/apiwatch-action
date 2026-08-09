@@ -165,6 +165,37 @@ runs:
         echo "findings=$findings" >> "$GITHUB_OUTPUT"
         exit "${rc:-0}"
 
+    # Reporting is a SEPARATE step, and deliberately not `if: always()`. A run
+    # that failed to audit has nothing to say about a repository, and posting an
+    # empty report would resolve every finding it had - reading "all fixed" from
+    # "could not look", which is the silent all-clear this product exists to
+    # prevent.
+    #
+    # It also does not fail the job. The audit already annotated the pull request
+    # and set its own exit code; a registry that is briefly unreachable must not
+    # turn a clean audit into a red build. The failure is loud in the log and
+    # invisible to the check, which is the right way round.
+    - name: Report what this run found
+      if: steps.run.outcome == 'success' && inputs.command == 'audit'
+      shell: bash
+      env:
+        REGISTRY: ${{ inputs.registry }}
+        TOKEN: ${{ inputs.registry-token || steps.exchange.outputs.token }}
+      run: |
+        set -uo pipefail
+        [ -f /tmp/apiwatch-audit.json ] || { echo "No audit result to report."; exit 0; }
+        code="$(curl -sS -o /tmp/apiwatch-report.json -w '%{http_code}' \
+          -X POST "$REGISTRY/findings" \
+          -H "Authorization: Bearer $TOKEN" \
+          -H 'Content-Type: application/json' \
+          --data-binary @/tmp/apiwatch-audit.json)" || code="000"
+        if [ "$code" = "200" ]; then
+          echo "Reported: $(cat /tmp/apiwatch-report.json)"
+        else
+          echo "::warning title=apiwatch::Could not report this run's findings (HTTP $code). The audit itself is unaffected; the portal stays behind until the next run."
+          cat /tmp/apiwatch-report.json 2>/dev/null || true
+        fi
+
     - name: Upload result
       if: always()
       uses: actions/upload-artifact@v4
