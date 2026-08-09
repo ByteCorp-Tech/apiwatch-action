@@ -148,6 +148,36 @@ runs:
         rm -f /tmp/apiwatch-exchange.json
         echo "token=$token" >> "$GITHUB_OUTPUT"
 
+    # What this repository has already been told about, so the audit knows where
+    # to diff from. Without it every run compares the current surface with itself
+    # and reports no change - correct-looking, and useless.
+    #
+    # Best effort: a job with no identity token, or a registry briefly
+    # unreachable, audits against its committed snapshot as it always did. That
+    # degradation is the point - a baseline we could not read must not become an
+    # audit we did not run.
+    - name: Ask what this repository already knows
+      id: baseline
+      if: inputs.command == 'audit'
+      shell: bash
+      env:
+        REGISTRY: ${{ inputs.registry }}
+        TOKEN: ${{ steps.identity.outputs.token }}
+      run: |
+        set -uo pipefail
+        if [ -z "$TOKEN" ]; then
+          echo "No identity token; auditing against the committed snapshot."
+          exit 0
+        fi
+        code="$(curl -sS -o /tmp/apiwatch-baseline.json -w '%{http_code}' \
+          "$REGISTRY/baseline" -H "Authorization: Bearer $TOKEN")" || code="000"
+        if [ "$code" != "200" ]; then
+          echo "::warning title=apiwatch::Could not read this repository's baseline (HTTP $code). Auditing against the committed snapshot instead, so changes since the last run may be missed."
+          rm -f /tmp/apiwatch-baseline.json
+          exit 0
+        fi
+        echo "Baseline: $(python3 -c 'import json;print(len(json.load(open("/tmp/apiwatch-baseline.json")).get("baseline", {})))') vendors"
+
     - name: Fetch, verify and run apiwatch
       id: run
       shell: bash
@@ -180,6 +210,7 @@ runs:
               --registry "${{ inputs.registry }}"
               --registry-token "${{ inputs.registry-token || steps.exchange.outputs.token }}"
               --registry-key "${{ inputs.registry-key }}")
+        [ -f /tmp/apiwatch-baseline.json ] && args+=(--baseline /tmp/apiwatch-baseline.json)
         [ "${{ inputs.offline }}" = "true" ] && args+=(--offline)
         [ "${{ inputs.fail-on-findings }}" = "true" ] && args+=(--fail-on-findings)
         python "$verify" "${args[@]}" || rc=$?
