@@ -97,6 +97,31 @@ runs:
     #
     # Skipped entirely when a registry-token was supplied, which is how
     # repositories onboarded before exchange keep working unchanged.
+    # Asking GitHub who this run is, once. Both the exchange below and the
+    # report at the end need it, and a token is cheap but two of them is two
+    # things that can be wrong differently.
+    #
+    # Empty when the job did not grant id-token: write. That is not an error
+    # here - a repository still using a stored secret authenticates fine for the
+    # audit itself - so the steps that need it say so on their own.
+    - name: Ask GitHub which repository this is
+      id: identity
+      shell: bash
+      env:
+        AUDIENCE: ${{ inputs.registry }}
+      run: |
+        set -uo pipefail
+        if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+          echo "token=" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        token="$(curl -sSf \
+          -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+          "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" \
+          | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')" || token=""
+        [ -n "$token" ] && echo "::add-mask::$token"
+        echo "token=$token" >> "$GITHUB_OUTPUT"
+
     - name: Exchange this run's identity for a registry credential
       id: exchange
       if: inputs.registry-token == ''
@@ -105,14 +130,11 @@ runs:
         REGISTRY: ${{ inputs.registry }}
       run: |
         set -euo pipefail
-        if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+        identity="${{ steps.identity.outputs.token }}"
+        if [ -z "$identity" ]; then
           echo "::error::No registry-token was supplied and this job cannot request an identity token. Add 'permissions: id-token: write' to the job, or pass registry-token." >&2
           exit 1
         fi
-        identity="$(curl -sSf \
-          -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-          "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$REGISTRY" \
-          | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
         code="$(curl -sS -o /tmp/apiwatch-exchange.json -w '%{http_code}' \
           -X POST "$REGISTRY/token" \
           -H "Authorization: Bearer $identity" \
@@ -180,10 +202,18 @@ runs:
       shell: bash
       env:
         REGISTRY: ${{ inputs.registry }}
-        TOKEN: ${{ inputs.registry-token || steps.exchange.outputs.token }}
+        TOKEN: ${{ steps.identity.outputs.token }}
       run: |
         set -uo pipefail
         [ -f /tmp/apiwatch-audit.json ] || { echo "No audit result to report."; exit 0; }
+        # The IDENTITY token, not the registry bearer. This endpoint records
+        # findings against a repository, and an account-wide opaque token cannot
+        # say which one is speaking - proving that is the entire reason the
+        # identity token exists.
+        if [ -z "$TOKEN" ]; then
+          echo "::notice title=apiwatch::This job cannot request an identity token, so its findings were not reported. Add 'permissions: id-token: write' to see them in the portal. The audit itself is unaffected."
+          exit 0
+        fi
         code="$(curl -sS -o /tmp/apiwatch-report.json -w '%{http_code}' \
           -X POST "$REGISTRY/findings" \
           -H "Authorization: Bearer $TOKEN" \
