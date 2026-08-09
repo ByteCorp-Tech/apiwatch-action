@@ -78,6 +78,17 @@ on:
 
 permissions:
   contents: read
+  # Needed by the action's exchange step, which trades the identity token GitHub
+  # signs for this run for a short-lived registry credential when no `token`
+  # secret was passed. A reusable workflow's permissions RESTRICT what the caller
+  # granted rather than adding to it, so leaving this out would deny the identity
+  # token even to a caller that correctly declared `id-token: write` - and the
+  # failure would appear inside the action, a repository away from the file that
+  # caused it.
+  #
+  # It grants no access to this or any repository; it only permits asking GitHub
+  # who this run belongs to.
+  id-token: write
 
 jobs:
   audit:
