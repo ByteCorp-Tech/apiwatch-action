@@ -19,8 +19,13 @@ inputs:
     description: Registry base URL, e.g. https://apiwatch.example.com/v1
     required: true
   registry-token:
-    description: Bearer token for the registry.
-    required: true
+    description: >-
+      Bearer token for the registry. Optional when the job grants
+      `id-token: write`: the action then exchanges the identity token GitHub
+      signs for this run for a credential that expires in minutes, and no
+      long-lived secret needs to exist in the repository at all.
+    required: false
+    default: ''
   registry-key:
     description: >-
       The publisher's Ed25519 public key. Required. Without it there is no way to
@@ -89,7 +94,7 @@ runs:
       shell: bash
       env:
         APIWATCH_REGISTRY: ${{ inputs.registry }}
-        APIWATCH_REGISTRY_TOKEN: ${{ inputs.registry-token }}
+        APIWATCH_REGISTRY_TOKEN: ${{ inputs.registry-token || steps.exchange.outputs.token }}
         APIWATCH_REGISTRY_KEY: ${{ inputs.registry-key }}
         APIWATCH_VERSION: ${{ inputs.version }}
       run: |
@@ -100,7 +105,7 @@ runs:
         if [ "${{ inputs.command }}" = "watch" ]; then
           args=(watch "${{ inputs.path }}" --at "$stamp" --json /tmp/apiwatch-watch.json
                 --registry "${{ inputs.registry }}"
-                --registry-token "${{ inputs.registry-token }}"
+                --registry-token "${{ inputs.registry-token || steps.exchange.outputs.token }}"
                 --registry-key "${{ inputs.registry-key }}")
           [ -n "${{ inputs.vendors }}" ] && args+=(--vendors "${{ inputs.vendors }}")
           # exit 3 means a vendor could not be acquired. That must not read as "no
@@ -114,7 +119,7 @@ runs:
         args=(audit "${{ inputs.path }}" --repo "${{ github.repository }}" --at "$stamp"
               --annotate --summary "$GITHUB_STEP_SUMMARY" --json /tmp/apiwatch-audit.json
               --registry "${{ inputs.registry }}"
-              --registry-token "${{ inputs.registry-token }}"
+              --registry-token "${{ inputs.registry-token || steps.exchange.outputs.token }}"
               --registry-key "${{ inputs.registry-key }}")
         [ "${{ inputs.offline }}" = "true" ] && args+=(--offline)
         [ "${{ inputs.fail-on-findings }}" = "true" ] && args+=(--fail-on-findings)
