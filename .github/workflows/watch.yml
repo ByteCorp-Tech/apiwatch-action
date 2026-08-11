@@ -14,11 +14,11 @@
 #     schedule:
 #       - cron: '20 7 * * *'
 #   jobs:
-#     apiwatch-watch:
+#     oxpecker-watch:
 #       if: github.event_name == 'schedule'
-#       uses: ByteCorp-Tech/apiwatch-action/.github/workflows/watch.yml@v1
+#       uses: ByteCorp-Tech/oxpecker-action/.github/workflows/watch.yml@v1
 #       secrets: inherit
-name: apiwatch watch
+name: oxpecker watch
 
 on:
   workflow_call:
@@ -57,7 +57,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - id: watch
-        uses: ByteCorp-Tech/apiwatch-action@v1
+        uses: ByteCorp-Tech/oxpecker-action@v1
         with:
           command: watch
           path: ${{ inputs.path || '.' }}
@@ -71,11 +71,11 @@ jobs:
         if: steps.watch.outputs.changed != ''
         uses: peter-evans/create-pull-request@v6
         with:
-          branch: apiwatch/vendor-surface-update
+          branch: oxpecker/vendor-surface-update
           # One rolling branch: successive vendor changes amend the same pull request
           # rather than opening a queue of them.
-          title: 'apiwatch: vendor surface changed (${{ steps.watch.outputs.changed }})'
-          commit-message: 'apiwatch: refresh vendor surface snapshots'
+          title: 'oxpecker: vendor surface changed (${{ steps.watch.outputs.changed }})'
+          commit-message: 'oxpecker: refresh vendor surface snapshots'
           add-paths: .apiwatch/surfaces
           delete-branch: true
           body: |

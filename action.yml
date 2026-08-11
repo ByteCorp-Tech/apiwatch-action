@@ -1,9 +1,9 @@
-name: apiwatch
+name: oxpecker
 description: >-
   Audit a repository against the current API surface of the third-party vendors it
   calls, and open a pull request when a vendor's surface moves.
 
-# This is the whole public surface of apiwatch: a manifest and one verification
+# This is the whole public surface of oxpecker: a manifest and one verification
 # script. The analyser itself is fetched at runtime as a signed artifact.
 #
 # That split is deliberate in both directions. The analyser stays closed because
@@ -16,7 +16,7 @@ description: >-
 
 inputs:
   registry:
-    description: Registry base URL, e.g. https://apiwatch.example.com/v1
+    description: Registry base URL, e.g. https://oxpecker.example.com/v1
     required: true
   registry-token:
     description: >-
@@ -135,17 +135,17 @@ runs:
           echo "::error::No registry-token was supplied and this job cannot request an identity token. Add 'permissions: id-token: write' to the job, or pass registry-token." >&2
           exit 1
         fi
-        code="$(curl -sS -o /tmp/apiwatch-exchange.json -w '%{http_code}' \
+        code="$(curl -sS -o /tmp/oxpecker-exchange.json -w '%{http_code}' \
           -X POST "$REGISTRY/token" \
           -H "Authorization: Bearer $identity" \
           -H 'Content-Type: application/json' -d '{}')"
         if [ "$code" != "200" ]; then
-          echo "::error::Could not exchange this run's identity for a registry credential (HTTP $code): $(cat /tmp/apiwatch-exchange.json)" >&2
+          echo "::error::Could not exchange this run's identity for a registry credential (HTTP $code): $(cat /tmp/oxpecker-exchange.json)" >&2
           exit 1
         fi
-        token="$(python3 -c 'import json;print(json.load(open("/tmp/apiwatch-exchange.json"))["token"])')"
+        token="$(python3 -c 'import json;print(json.load(open("/tmp/oxpecker-exchange.json"))["token"])')"
         echo "::add-mask::$token"
-        rm -f /tmp/apiwatch-exchange.json
+        rm -f /tmp/oxpecker-exchange.json
         echo "token=$token" >> "$GITHUB_OUTPUT"
 
     # What this repository has already been told about, so the audit knows where
@@ -169,16 +169,16 @@ runs:
           echo "No identity token; auditing against the committed snapshot."
           exit 0
         fi
-        code="$(curl -sS -o /tmp/apiwatch-baseline.json -w '%{http_code}' \
+        code="$(curl -sS -o /tmp/oxpecker-baseline.json -w '%{http_code}' \
           "$REGISTRY/baseline" -H "Authorization: Bearer $TOKEN")" || code="000"
         if [ "$code" != "200" ]; then
-          echo "::warning title=apiwatch::Could not read this repository's baseline (HTTP $code). Auditing against the committed snapshot instead, so changes since the last run may be missed."
-          rm -f /tmp/apiwatch-baseline.json
+          echo "::warning title=oxpecker::Could not read this repository's baseline (HTTP $code). Auditing against the committed snapshot instead, so changes since the last run may be missed."
+          rm -f /tmp/oxpecker-baseline.json
           exit 0
         fi
-        echo "Baseline: $(python3 -c 'import json;print(len(json.load(open("/tmp/apiwatch-baseline.json")).get("baseline", {})))') vendors"
+        echo "Baseline: $(python3 -c 'import json;print(len(json.load(open("/tmp/oxpecker-baseline.json")).get("baseline", {})))') vendors"
 
-    - name: Fetch, verify and run apiwatch
+    - name: Fetch, verify and run oxpecker
       id: run
       shell: bash
       env:
@@ -192,7 +192,7 @@ runs:
         verify="${{ github.action_path }}/verify_and_run.py"
 
         if [ "${{ inputs.command }}" = "watch" ]; then
-          args=(watch "${{ inputs.path }}" --at "$stamp" --json /tmp/apiwatch-watch.json
+          args=(watch "${{ inputs.path }}" --at "$stamp" --json /tmp/oxpecker-watch.json
                 --registry "${{ inputs.registry }}"
                 --registry-token "${{ inputs.registry-token || steps.exchange.outputs.token }}"
                 --registry-key "${{ inputs.registry-key }}")
@@ -200,21 +200,21 @@ runs:
           # exit 3 means a vendor could not be acquired. That must not read as "no
           # changes" - fail loudly so an adapter rotting is visible.
           python "$verify" "${args[@]}" || rc=$?
-          changed="$(python -c 'import json;print(",".join(json.load(open("/tmp/apiwatch-watch.json"))["changed"]))')"
+          changed="$(python -c 'import json;print(",".join(json.load(open("/tmp/oxpecker-watch.json"))["changed"]))')"
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
           exit "${rc:-0}"
         fi
 
         args=(audit "${{ inputs.path }}" --repo "${{ github.repository }}" --at "$stamp"
-              --annotate --summary "$GITHUB_STEP_SUMMARY" --json /tmp/apiwatch-audit.json
+              --annotate --summary "$GITHUB_STEP_SUMMARY" --json /tmp/oxpecker-audit.json
               --registry "${{ inputs.registry }}"
               --registry-token "${{ inputs.registry-token || steps.exchange.outputs.token }}"
               --registry-key "${{ inputs.registry-key }}")
-        [ -f /tmp/apiwatch-baseline.json ] && args+=(--baseline /tmp/apiwatch-baseline.json)
+        [ -f /tmp/oxpecker-baseline.json ] && args+=(--baseline /tmp/oxpecker-baseline.json)
         [ "${{ inputs.offline }}" = "true" ] && args+=(--offline)
         [ "${{ inputs.fail-on-findings }}" = "true" ] && args+=(--fail-on-findings)
         python "$verify" "${args[@]}" || rc=$?
-        findings="$(python -c 'import json;print(len(json.load(open("/tmp/apiwatch-audit.json"))["findings"]))')"
+        findings="$(python -c 'import json;print(len(json.load(open("/tmp/oxpecker-audit.json"))["findings"]))')"
         echo "findings=$findings" >> "$GITHUB_OUTPUT"
         exit "${rc:-0}"
 
@@ -236,31 +236,31 @@ runs:
         TOKEN: ${{ steps.identity.outputs.token }}
       run: |
         set -uo pipefail
-        [ -f /tmp/apiwatch-audit.json ] || { echo "No audit result to report."; exit 0; }
+        [ -f /tmp/oxpecker-audit.json ] || { echo "No audit result to report."; exit 0; }
         # The IDENTITY token, not the registry bearer. This endpoint records
         # findings against a repository, and an account-wide opaque token cannot
         # say which one is speaking - proving that is the entire reason the
         # identity token exists.
         if [ -z "$TOKEN" ]; then
-          echo "::notice title=apiwatch::This job cannot request an identity token, so its findings were not reported. Add 'permissions: id-token: write' to see them in the portal. The audit itself is unaffected."
+          echo "::notice title=oxpecker::This job cannot request an identity token, so its findings were not reported. Add 'permissions: id-token: write' to see them in the portal. The audit itself is unaffected."
           exit 0
         fi
-        code="$(curl -sS -o /tmp/apiwatch-report.json -w '%{http_code}' \
+        code="$(curl -sS -o /tmp/oxpecker-report.json -w '%{http_code}' \
           -X POST "$REGISTRY/findings" \
           -H "Authorization: Bearer $TOKEN" \
           -H 'Content-Type: application/json' \
-          --data-binary @/tmp/apiwatch-audit.json)" || code="000"
+          --data-binary @/tmp/oxpecker-audit.json)" || code="000"
         if [ "$code" = "200" ]; then
-          echo "Reported: $(cat /tmp/apiwatch-report.json)"
+          echo "Reported: $(cat /tmp/oxpecker-report.json)"
         else
-          echo "::warning title=apiwatch::Could not report this run's findings (HTTP $code). The audit itself is unaffected; the portal stays behind until the next run."
-          cat /tmp/apiwatch-report.json 2>/dev/null || true
+          echo "::warning title=oxpecker::Could not report this run's findings (HTTP $code). The audit itself is unaffected; the portal stays behind until the next run."
+          cat /tmp/oxpecker-report.json 2>/dev/null || true
         fi
 
     - name: Upload result
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: apiwatch-${{ inputs.command }}
-        path: /tmp/apiwatch-*.json
+        name: oxpecker-${{ inputs.command }}
+        path: /tmp/oxpecker-*.json
         if-no-files-found: ignore

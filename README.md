@@ -1,4 +1,4 @@
-# apiwatch
+# oxpecker
 
 Watch the third-party APIs your code calls, and find out when one changes under you.
 
@@ -7,10 +7,10 @@ change. There is no commit, no CI trigger and no signal: the code keeps compilin
 keeps passing tests, right up until it runs against the vendor. This action
 manufactures the missing signal.
 
-Add one file, `.github/workflows/apiwatch.yml`:
+Add one file, `.github/workflows/oxpecker.yml`:
 
 ```yaml
-name: apiwatch
+name: oxpecker
 on:
   pull_request:
   push:
@@ -21,16 +21,16 @@ on:
 jobs:
   audit:
     if: github.event_name != 'schedule'
-    uses: ByteCorp-Tech/apiwatch-action/.github/workflows/audit.yml@v1
+    uses: ByteCorp-Tech/oxpecker-action/.github/workflows/audit.yml@v1
     with:
-      registry: https://apiwatch.example.com
+      registry: https://oxpecker.example.com
       verify_key: <the publisher's Ed25519 public key>
     secrets:
       token: ${{ secrets.APIWATCH_TOKEN }}
 
   watch:
     if: github.event_name == 'schedule'
-    uses: ByteCorp-Tech/apiwatch-action/.github/workflows/watch.yml@v1
+    uses: ByteCorp-Tech/oxpecker-action/.github/workflows/watch.yml@v1
     secrets: inherit
 ```
 
@@ -54,7 +54,7 @@ Prefer to drive the action directly, for example inside an existing job:
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: ByteCorp-Tech/apiwatch-action@v1
+- uses: ByteCorp-Tech/oxpecker-action@v1
   with:
     registry: ${{ secrets.APIWATCH_REGISTRY }}
     registry-token: ${{ secrets.APIWATCH_REGISTRY_TOKEN }}
