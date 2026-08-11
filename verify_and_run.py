@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetch, verify and run the apiwatch analyser.
+"""Fetch, verify and run the oxpecker analyser.
 
 This file is deliberately the public half. A customer is about to execute code we
 served, inside a runner that has their source checked out, so they are entitled to
@@ -30,7 +30,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 
 def fail(message: str) -> "NoReturn":  # noqa: F821
-    print(f"::error title=apiwatch::{message}", file=sys.stderr)
+    print(f"::error title=oxpecker::{message}", file=sys.stderr)
     sys.exit(1)
 
 
@@ -102,10 +102,10 @@ def main() -> int:
         fail(f"downloaded artifact does not match its signed manifest: expected "
              f"{manifest['sha256'][:12]}, got {got[:12]}")
 
-    path = os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "apiwatch.pyz")
+    path = os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "oxpecker.pyz")
     with open(path, "wb") as handle:
         handle.write(blob)
-    print(f"apiwatch {version} verified ({got[:12]}) and ready")
+    print(f"oxpecker {version} verified ({got[:12]}) and ready")
 
     return subprocess.call([sys.executable, path, *sys.argv[1:]])
 
