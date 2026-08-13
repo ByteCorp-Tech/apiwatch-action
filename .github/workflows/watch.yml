@@ -17,7 +17,18 @@
 #     oxpecker-watch:
 #       if: github.event_name == 'schedule'
 #       uses: ByteCorp-Tech/oxpecker-action/.github/workflows/watch.yml@v1
-#       secrets: inherit
+#       with:
+#         registry: https://api.oxpecker.dev/v1
+#         verify_key: <the publisher's Ed25519 public key>
+#       secrets:
+#         token: ${{ secrets.OXPECKER_TOKEN }}
+#
+# The older shape - three secrets and `secrets: inherit`, no `with:` at all - still
+# works and is still accepted.
+#
+# Note this workflow is not part of the standard integration: surfaces are refreshed
+# centrally by the registry publisher, and the portal does not generate a watch job.
+# It exists for a repository that wants to refresh its own committed surfaces.
 name: oxpecker watch
 
 on:
@@ -36,13 +47,38 @@ on:
         type: string
         required: false
         default: ''
+      # A URL and a public key, not secrets. In the caller's file rather than in
+      # repository settings so a change to the pinned key appears in a diff.
+      registry:
+        description: Registry base URL, e.g. https://api.oxpecker.dev/v1
+        type: string
+        required: false
+        default: ''
+      verify_key:
+        description: Publisher's Ed25519 public key, pinned to detect a swapped pointer.
+        type: string
+        required: false
+        default: ''
     secrets:
+      token:
+        description: Bearer token for the registry.
+        required: false
+      # Legacy. Superseded by the `registry` and `verify_key` inputs and the `token`
+      # secret above; kept working so that a caller written against the old shape is
+      # unaffected.
+      #
+      # These were `required: true` until now, which is the same trap audit.yml
+      # records having already been caught by: a caller written to the new shape
+      # passes none of them, and a required secret it does not pass is rejected
+      # before any job starts - `startup_failure`, zero jobs, nothing in the log
+      # saying why. audit.yml was fixed and this file was not, so the two disagreed
+      # about the same three secrets.
       APIWATCH_REGISTRY:
-        required: true
+        required: false
       APIWATCH_REGISTRY_TOKEN:
-        required: true
+        required: false
       APIWATCH_REGISTRY_KEY:
-        required: true
+        required: false
 
 # Needed to commit the refreshed surface and open the pull request. The audit
 # workflow deliberately has neither.
@@ -53,7 +89,25 @@ permissions:
 jobs:
   watch:
     runs-on: ubuntu-latest
+    # Same precedence as audit.yml: the new `with:` inputs win, the legacy secrets
+    # are the fallback. A caller on either shape resolves to the same three values.
+    env:
+      REGISTRY: ${{ inputs.registry || secrets.APIWATCH_REGISTRY }}
+      REGISTRY_TOKEN: ${{ secrets.token || secrets.APIWATCH_REGISTRY_TOKEN }}
+      REGISTRY_KEY: ${{ inputs.verify_key || secrets.APIWATCH_REGISTRY_KEY }}
     steps:
+      # Before the checkout, for the same reason audit.yml does it there: neither
+      # value can become non-empty later, so a configuration error should cost
+      # seconds rather than a minute of setup. Now that the three secrets are
+      # optional, this guard is what stops an unconfigured caller from silently
+      # refreshing surfaces against nothing instead of failing at startup.
+      - name: Check the registry and the verify key resolved
+        shell: bash
+        run: |
+          fail() { echo "::error title=oxpecker::$1"; exit 1; }
+          [ -n "$REGISTRY" ] || fail "No registry URL. Pass it as 'registry' under 'with:', or set an APIWATCH_REGISTRY secret. Refusing to refresh surfaces against nothing."
+          [ -n "$REGISTRY_KEY" ] || fail "No verify key. Pass it as 'verify_key' under 'with:', or set an APIWATCH_REGISTRY_KEY secret. Without a pinned key there is no way to tell our artifact from anyone else's, so this refuses to run rather than executing unverified code in your CI."
+
       - uses: actions/checkout@v4
 
       - id: watch
@@ -63,9 +117,9 @@ jobs:
           path: ${{ inputs.path || '.' }}
           version: ${{ inputs.version || '' }}
           vendors: ${{ inputs.vendors || '' }}
-          registry: ${{ secrets.APIWATCH_REGISTRY }}
-          registry-token: ${{ secrets.APIWATCH_REGISTRY_TOKEN }}
-          registry-key: ${{ secrets.APIWATCH_REGISTRY_KEY }}
+          registry: ${{ env.REGISTRY }}
+          registry-token: ${{ env.REGISTRY_TOKEN }}
+          registry-key: ${{ env.REGISTRY_KEY }}
 
       - name: Open a pull request for the moved surfaces
         if: steps.watch.outputs.changed != ''
