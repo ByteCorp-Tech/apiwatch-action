@@ -111,7 +111,11 @@ jobs:
       - uses: actions/checkout@v4
 
       - id: watch
-        uses: ByteCorp-Tech/oxpecker-action@v1
+        # Pinned by SHA for the same reason as audit.yml - see the comment there.
+        # APID-70 ruling 1 names audit.yml because that is the file customers
+        # run, but the moving-tag reference was identical here, and leaving one
+        # sibling on a tag nobody moves is the shape APID-119 is about.
+        uses: ByteCorp-Tech/oxpecker-action@5e5e83d413714650d122b9033346aadac0784402
         with:
           command: watch
           path: ${{ inputs.path || '.' }}
