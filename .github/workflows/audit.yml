@@ -128,9 +128,24 @@ jobs:
           [ -n "$REGISTRY_KEY" ] || fail "No verify key. Pass it as 'verify_key' under 'with:', or set an APIWATCH_REGISTRY_KEY secret. Without a pinned key there is no way to tell our artifact from anyone else's, so this refuses to run rather than executing unverified code in your CI."
 
       - uses: actions/checkout@v4
-      # Pinned to this workflow's own ref. A consumer who pins the workflow at @v1
-      # must get the v1 action, or the pin protects nothing.
-      - uses: ByteCorp-Tech/oxpecker-action@v1
+      # Pinned by SHA, not @v1 (APID-70 ruling 1, implemented in APID-122).
+      #
+      # A customer's workflow SHA-pins this file, and this file used to reach the
+      # action through a moving tag - so the pin froze the inputs and permissions
+      # layer and nothing below it. The argument for the tag was that a consumer
+      # pinning @v1 "must get the v1 action, or the pin protects nothing"; what
+      # settled it is that nobody moved the tag. v1 sat at 0161e6ab (9 Aug) while
+      # HEAD was two commits further on, so every customer silently ran an
+      # arbitrary commit no one had chosen - worse than either a pin or a tag that
+      # actually moves.
+      #
+      # Accepted cost of the ruling: an action change now reaches customers only
+      # as they are re-onboarded. The portal already has that machinery -
+      # APIWATCH_ACTION_SHA, workflow.is_current, and the re-onboarding path that
+      # offers to replace a stale file.
+      #
+      # Bump this deliberately, in the same review that changes the action.
+      - uses: ByteCorp-Tech/oxpecker-action@5e5e83d413714650d122b9033346aadac0784402
         with:
           command: audit
           path: ${{ inputs.path || '.' }}
