@@ -117,7 +117,7 @@ jobs:
         # APID-70 ruling 1 names audit.yml because that is the file customers
         # run, but the moving-tag reference was identical here, and leaving one
         # sibling on a tag nobody moves is the shape APID-119 is about.
-        uses: ByteCorp-Tech/oxpecker-action@5e5e83d413714650d122b9033346aadac0784402
+        uses: ByteCorp-Tech/oxpecker-action@f52e620a49d41510390a7e52fc5b4046062894a8
         with:
           command: watch
           path: ${{ inputs.path || '.' }}

@@ -147,7 +147,7 @@ jobs:
       # offers to replace a stale file.
       #
       # Bump this deliberately, in the same review that changes the action.
-      - uses: ByteCorp-Tech/oxpecker-action@5e5e83d413714650d122b9033346aadac0784402
+      - uses: ByteCorp-Tech/oxpecker-action@f52e620a49d41510390a7e52fc5b4046062894a8
         with:
           command: audit
           path: ${{ inputs.path || '.' }}
