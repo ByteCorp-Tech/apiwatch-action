@@ -128,16 +128,29 @@ runs:
       shell: bash
       env:
         REGISTRY: ${{ inputs.registry }}
+        # Through env:, the way the baseline and report steps below already pass
+        # this same value, rather than interpolated into the script body. A ${{ }}
+        # expansion is substituted into the file bash executes, so an inlined
+        # identity token is written to the runner's disk in cleartext; an env:
+        # value only ever reaches the process environment.
+        IDENTITY: ${{ steps.identity.outputs.token }}
       run: |
         set -euo pipefail
-        identity="${{ steps.identity.outputs.token }}"
-        if [ -z "$identity" ]; then
+        # The response body is echoed into the annotation below, so it must not
+        # outlive this step. /tmp/oxpecker-exchange.json matches the
+        # /tmp/oxpecker-*.json glob that the Upload result step collects with
+        # `if: always()`, which would make it a downloadable build artifact of
+        # the failed run. One trap covers the success path, the failure path and
+        # any exit `set -e` takes on its own - the previous single `rm -f` sat on
+        # the success path only, which is the half that did not need it.
+        trap 'rm -f /tmp/oxpecker-exchange.json' EXIT
+        if [ -z "$IDENTITY" ]; then
           echo "::error::No registry-token was supplied and this job cannot request an identity token. Add 'permissions: id-token: write' to the job, or pass registry-token." >&2
           exit 1
         fi
         code="$(curl -sS -o /tmp/oxpecker-exchange.json -w '%{http_code}' \
           -X POST "$REGISTRY/token" \
-          -H "Authorization: Bearer $identity" \
+          -H "Authorization: Bearer $IDENTITY" \
           -H 'Content-Type: application/json' -d '{}')"
         if [ "$code" != "200" ]; then
           echo "::error::Could not exchange this run's identity for a registry credential (HTTP $code): $(cat /tmp/oxpecker-exchange.json)" >&2
@@ -145,7 +158,6 @@ runs:
         fi
         token="$(python3 -c 'import json;print(json.load(open("/tmp/oxpecker-exchange.json"))["token"])')"
         echo "::add-mask::$token"
-        rm -f /tmp/oxpecker-exchange.json
         echo "token=$token" >> "$GITHUB_OUTPUT"
 
     # What this repository has already been told about, so the audit knows where
