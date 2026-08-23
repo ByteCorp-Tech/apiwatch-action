@@ -21,7 +21,7 @@ on:
 jobs:
   audit:
     if: github.event_name != 'schedule'
-    uses: ByteCorp-Tech/oxpecker-action/.github/workflows/audit.yml@v1
+    uses: ByteCorp-Tech/oxpecker-action/.github/workflows/audit.yml@bb348cf5882053ef5de11b752c8761ff92a7b054
     with:
       registry: https://oxpecker.example.com
       verify_key: <the publisher's Ed25519 public key>
@@ -30,9 +30,13 @@ jobs:
 
   watch:
     if: github.event_name == 'schedule'
-    uses: ByteCorp-Tech/oxpecker-action/.github/workflows/watch.yml@v1
+    uses: ByteCorp-Tech/oxpecker-action/.github/workflows/watch.yml@bb348cf5882053ef5de11b752c8761ff92a7b054
     secrets: inherit
 ```
+
+Pinned by commit SHA, not a tag - tags on this repository are not moved as fixes
+land, so a SHA is the only pin that means what it says. Check this repository's
+commits for a newer one before a new integration.
 
 One repository secret, `APIWATCH_TOKEN`. Nothing to install.
 
@@ -54,7 +58,7 @@ Prefer to drive the action directly, for example inside an existing job:
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: ByteCorp-Tech/oxpecker-action@v1
+- uses: ByteCorp-Tech/oxpecker-action@bb348cf5882053ef5de11b752c8761ff92a7b054
   with:
     registry: ${{ secrets.APIWATCH_REGISTRY }}
     registry-token: ${{ secrets.APIWATCH_REGISTRY_TOKEN }}
