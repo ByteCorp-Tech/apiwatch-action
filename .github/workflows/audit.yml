@@ -127,7 +127,9 @@ jobs:
           [ -n "$REGISTRY" ] || fail "No registry URL. Pass it as 'registry' under 'with:', or set an APIWATCH_REGISTRY secret. Refusing to audit against nothing."
           [ -n "$REGISTRY_KEY" ] || fail "No verify key. Pass it as 'verify_key' under 'with:', or set an APIWATCH_REGISTRY_KEY secret. Without a pinned key there is no way to tell our artifact from anyone else's, so this refuses to run rather than executing unverified code in your CI."
 
-      - uses: actions/checkout@v4
+      # Pinned by SHA for the same reason the action reference below is - this
+      # checks out the caller's source, in the caller's runner.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # Pinned by SHA, not @v1 (APID-70 ruling 1, implemented in APID-122).
       #
       # A customer's workflow SHA-pins this file, and this file used to reach the
