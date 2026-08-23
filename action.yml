@@ -195,7 +195,10 @@ runs:
           args=(watch "${{ inputs.path }}" --at "$stamp" --json /tmp/oxpecker-watch.json
                 --registry "${{ inputs.registry }}"
                 --registry-token "${{ inputs.registry-token || steps.exchange.outputs.token }}"
-                --registry-key "${{ inputs.registry-key }}")
+                # =value, not a separate argv element: an unpadded base64url public
+                # key starts with "-" about 1 time in 64, and argparse reads a bare
+                # "-..." token as an unrecognised option instead of this value.
+                --registry-key="${{ inputs.registry-key }}")
           [ -n "${{ inputs.vendors }}" ] && args+=(--vendors "${{ inputs.vendors }}")
           # exit 3 means a vendor could not be acquired. That must not read as "no
           # changes" - fail loudly so an adapter rotting is visible.
@@ -209,7 +212,9 @@ runs:
               --annotate --summary "$GITHUB_STEP_SUMMARY" --json /tmp/oxpecker-audit.json
               --registry "${{ inputs.registry }}"
               --registry-token "${{ inputs.registry-token || steps.exchange.outputs.token }}"
-              --registry-key "${{ inputs.registry-key }}")
+              # Same reason as the watch branch above: a leading "-" in the public
+              # key must not be readable as a new option.
+              --registry-key="${{ inputs.registry-key }}")
         [ -f /tmp/oxpecker-baseline.json ] && args+=(--baseline /tmp/oxpecker-baseline.json)
         [ "${{ inputs.offline }}" = "true" ] && args+=(--offline)
         [ "${{ inputs.fail-on-findings }}" = "true" ] && args+=(--fail-on-findings)
