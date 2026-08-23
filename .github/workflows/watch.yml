@@ -108,7 +108,9 @@ jobs:
           [ -n "$REGISTRY" ] || fail "No registry URL. Pass it as 'registry' under 'with:', or set an APIWATCH_REGISTRY secret. Refusing to refresh surfaces against nothing."
           [ -n "$REGISTRY_KEY" ] || fail "No verify key. Pass it as 'verify_key' under 'with:', or set an APIWATCH_REGISTRY_KEY secret. Without a pinned key there is no way to tell our artifact from anyone else's, so this refuses to run rather than executing unverified code in your CI."
 
-      - uses: actions/checkout@v4
+      # Pinned by SHA for the same reason the action reference below is - this
+      # checks out the caller's source, in the caller's runner.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - id: watch
         # Pinned by SHA for the same reason as audit.yml - see the comment there.
@@ -127,7 +129,10 @@ jobs:
 
       - name: Open a pull request for the moved surfaces
         if: steps.watch.outputs.changed != ''
-        uses: peter-evans/create-pull-request@v6
+        # Pinned by SHA. This step runs in the job that holds `contents: write`
+        # and `pull-requests: write`, so a moved tag here can write to the
+        # caller's repository, not merely read it.
+        uses: peter-evans/create-pull-request@c5a7806660adbe173f04e3e038b0ccdcd758773c # v6.1.0
         with:
           branch: oxpecker/vendor-surface-update
           # One rolling branch: successive vendor changes amend the same pull request

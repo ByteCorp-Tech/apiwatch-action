@@ -74,7 +74,19 @@ runs:
   using: composite
   steps:
     # 3.12+: the manifest parser uses stdlib tomllib.
-    - uses: actions/setup-python@v5
+    #
+    # Every third-party action in this repository is pinned to a full commit SHA,
+    # with the release it corresponds to in the trailing comment. This step and
+    # the upload below run inside the customer's runner with the customer's source
+    # checked out, so a moved or compromised tag executes arbitrary code there.
+    # APID-70 ruling 1 settled the same question one level down this chain, on
+    # our own action reference, for the same reason: a moving tag that nobody
+    # audits is worse than either a pin or a tag that actually moves.
+    #
+    # The trailing comment is what the SHA is, not decoration - keep it in step
+    # when a pin is bumped, or the next reader has 40 hex characters and no idea
+    # which release they are looking at.
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
       with:
         python-version: '3.12'
 
@@ -259,7 +271,8 @@ runs:
 
     - name: Upload result
       if: always()
-      uses: actions/upload-artifact@v4
+      # Pinned by SHA - see the setup-python step for why.
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
         name: oxpecker-${{ inputs.command }}
         path: /tmp/oxpecker-*.json
